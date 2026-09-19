@@ -1,0 +1,24 @@
+# Dependencies for the credit-risk-scoring pipeline.
+# Reflects the actual installed environment as of Stage 2 (EDA complete,
+# feature engineering in progress). Stage 4 will add xgboost and/or lightgbm.
+
+# Data handling
+pandas>=2.3
+numpy>=2.3
+ucimlrepo          # used only to fetch the raw dataset (UCI id=573)
+
+# Machine learning
+scikit-learn>=1.7
+joblib>=1.5
+xgboost>=3.4   # Stage 4 (improved model)
+
+# Explainability (Stage 5)
+shap>=0.51
+
+# API (Stage 6)
+fastapi>=0.116
+uvicorn>=0.34
+
+# EDA / plots
+matplotlib>=3.10
+seaborn>=0.13
