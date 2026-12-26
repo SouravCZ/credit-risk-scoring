@@ -2,92 +2,91 @@
 
 [![CI](https://github.com/SouravCZ/credit-risk-scoring/actions/workflows/ci.yml/badge.svg)](https://github.com/SouravCZ/credit-risk-scoring/actions/workflows/ci.yml)
 
-End-to-end machine learning project: credit-risk classification on the
-corrected **South German Credit** dataset (UCI id=573). The goal is a complete,
-production-shaped pipeline — EDA, feature engineering, baseline and tuned
-models, explainability, a serving API, and Docker — not just a notebook that
-trains a model.
+End-to-end credit-risk classification on the corrected **South German Credit** dataset (UCI id=573, 1,000 loans: 700 `good`, 300 `bad`). Includes a leakage-safe scikit-learn `ColumnTransformer` pipeline, 5-fold stratified cross-validation, imbalance & calibration selection, cost-based thresholding, linear SHAP explanations, and a FastAPI service (`/health`, `/predict`, `/explain`).
 
-## Dataset
-
-The corrected South German Credit dataset (UCI id=573) contains **1,000 loans**,
-20 features, and the target `credit_risk` (`good` / `bad`). It is the corrected
-version of the classic German Credit (Statlog) data and avoids its known coding
-errors.
-
-- Raw source: `data/raw/german_credit_data.csv` (merged from `ucimlrepo` id=573)
-- Original raw artifacts: `data/raw/south-german-credit.zip`,
-  `data/raw/uci_522/` (code table, R reader, `SouthGermanCredit.asc`)
-
-Target balance (binary): `good` 700 (70%), `bad` 300 (30%) — moderately
-imbalanced, so accuracy alone is not a meaningful metric.
-
-## Project structure
-
-```
-credit-risk-scoring/
-├── data/
-│   ├── raw/          # raw CSV + original dataset artifacts
-│   └── processed/    # engineered train/test matrices (CSV)
-├── notebooks/
-│   └── 01_eda.ipynb  # completed exploratory analysis
-├── src/
-│   ├── data_prep.py  # loading + validation of the raw data
-│   ├── features.py   # encoding, transforms, stratified split
-│   ├── train.py      # model training (Stage 3)
-│   ├── evaluate.py   # metrics (Stage 3)
-│   └── predict.py    # inference helper (Stage 6)
-├── models/           # fitted artifacts (preprocessor, models)
-├── api/
-│   └── main.py       # FastAPI service (Stage 6)
-├── tests/
-├── requirements.txt
-└── README.md
-```
+> **Disclaimer:** Public benchmark dataset only — not a real lender's portfolio and not for real lending decisions. See [docs/MODEL_CARD.md](docs/MODEL_CARD.md).
 
 ## Setup
 
 ```bash
-pip install -r requirements.txt --break-system-packages   # if needed/as configured
+pip install -r requirements.txt
+# For linting and tests:
+pip install -r requirements-dev.txt
 ```
 
-## Stage progress
+## Reproduce
 
-| Stage | Status |
-|---|---|
-| EDA (`notebooks/01_eda.ipynb`) | done |
-| Feature engineering (`src/features.py`) | done |
-| Baseline model (`src/train.py`) | done |
-| Improved model (`src/train_boosted.py`, XGBoost) | done |
-| Explainability (`src/explain.py`, SHAP) | done |
-| API (FastAPI) | pending |
-| Improved model (XGBoost/LightGBM) | pending |
-| Explainability (SHAP) | pending |
-| API (FastAPI) | pending |
-| Docker | pending |
-
-## Feature engineering summary
-
-- **Ordinal** (11): `status`, `credit_history`, `savings`, `employment_duration`,
-  `installment_rate`, `present_residence`, `property`,
-  `other_installment_plans`, `number_credits`, `job`, `people_liable`
-  — passed through as their codebook-validated integer order.
-- **Nominal** (6): `purpose`, `housing`, `personal_status_sex`,
-  `other_debtors`, `telephone`, `foreign_worker` — one-hot encoded
-  (drop-first); rare categories (<2% of rows) folded into `other`.
-- **Numeric**: `amount` and `duration` log-transformed (right-skewed);
-  all 3 numeric features standardised.
-
-Train/test split is **80/20**, stratified on the target, `random_state=42`.
-The fitted preprocessor is persisted (`models/preprocessor.joblib`) so the same
-transform can be re-applied at inference time.
-
-## Usage
+Run the full CV comparison, calibration + held-out test evaluation, and SHAP explanation generation in one command:
 
 ```bash
-python -m src.data_prep        # validate raw data
-python -m src.features         # build features, split, save artifacts
-python -m src.train            # baseline logistic regression
-python -m src.train_boosted    # tuned XGBoost + comparison vs baseline
-python -m src.explain          # SHAP global + local explanations, sanity check
+python -m src.train && python -m src.calibrate_and_test && python -m src.explain
 ```
+
+Run tests and linter:
+
+```bash
+ruff check .
+pytest -v
+```
+
+## Run the API
+
+```bash
+uvicorn api.main:app --host 0.0.0.0 --port 8000
+```
+
+Or with Docker:
+
+```bash
+docker compose up --build
+```
+
+### Endpoints
+
+- `GET /health` — liveness check and active decision threshold
+- `POST /predict` — returns `risk_probability`, `risk_class` (`bad` / `good`), and `threshold`
+- `POST /explain` — returns the prediction plus `base_value` and per-feature log-odds SHAP `contributions`
+
+#### Example requests
+
+```bash
+curl http://localhost:8000/health
+```
+
+```bash
+curl -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{
+    "status": 2, "duration": 48, "credit_history": 1, "purpose": 9,
+    "amount": 6416, "savings": 1, "employment_duration": 5, "installment_rate": 4,
+    "personal_status_sex": 2, "other_debtors": 1, "present_residence": 3,
+    "property": 4, "age": 59, "other_installment_plans": 3, "housing": 1,
+    "number_credits": 1, "job": 3, "people_liable": 2, "telephone": 1,
+    "foreign_worker": 2
+  }'
+```
+
+```bash
+curl -X POST http://localhost:8000/explain \
+  -H "Content-Type: application/json" \
+  -d '{
+    "status": 2, "duration": 48, "credit_history": 1, "purpose": 9,
+    "amount": 6416, "savings": 1, "employment_duration": 5, "installment_rate": 4,
+    "personal_status_sex": 2, "other_debtors": 1, "present_residence": 3,
+    "property": 4, "age": 59, "other_installment_plans": 3, "housing": 1,
+    "number_credits": 1, "job": 3, "people_liable": 2, "telephone": 1,
+    "foreign_worker": 2
+  }'
+```
+
+## Diagnostic Plots
+
+### Cost vs. Decision Threshold (5-fold CV OOF)
+![Cost vs Threshold](reports/cost_vs_threshold.png)
+
+### SHAP Global Summary (Training Set, Non-Causal)
+![SHAP Summary Beeswarm](reports/shap/shap_summary_beeswarm.png)
+![SHAP Mean Abs Bar](reports/shap/shap_mean_abs_bar.png)
+
+### SHAP Local Waterfall Example
+![SHAP Waterfall Correct](reports/shap/waterfall_correct.png)
