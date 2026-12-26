@@ -1,0 +1,15 @@
+model:
+  name: logistic_regression
+  imbalance_strategy: class_weight
+  calibration: none
+cost_matrix:
+  fp_cost: 1.0
+  fn_cost: 5.0
+  source: "Documented in UCI Statlog German Credit (Hofmann, 1994, UCI id=144), which\
+    \ South German Credit (Gr\xF6mping, 2019, UCI id=573) corrects. Not present in\
+    \ local data/raw/uci_522/ files; configured here explicitly.\n"
+  sensitivity_ratios:
+  - 3.0
+  - 5.0
+  - 10.0
+decision_threshold: 0.155
