@@ -43,8 +43,7 @@ def load_raw_data(path: Path | str = DEFAULT_RAW_PATH) -> pd.DataFrame:
 
     if TARGET_COLUMN not in df.columns:
         raise ValueError(
-            f"Missing target column {TARGET_COLUMN!r}; "
-            f"got columns: {list(df.columns)}"
+            f"Missing target column {TARGET_COLUMN!r}; got columns: {list(df.columns)}"
         )
 
     observed = set(df[TARGET_COLUMN].dropna().unique())

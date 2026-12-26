@@ -155,8 +155,8 @@ def main() -> None:
     pre = build_preprocessor()
     X_train_t = pre.fit_transform(X_train_raw)
     print(
-        f"Split: train={len(X_train_raw)} (bad {y_train.mean()*100:.1f}%), "
-        f"test={len(X_test_raw)} (bad {y_test.mean()*100:.1f}%)"
+        f"Split: train={len(X_train_raw)} (bad {y_train.mean() * 100:.1f}%), "
+        f"test={len(X_test_raw)} (bad {y_test.mean() * 100:.1f}%)"
     )
     print(f"Transformed train shape: {X_train_t.shape}")
     print(f"Columns ({len(X_train_t.columns)}): {list(X_train_t.columns)}")

@@ -52,7 +52,9 @@ def sweep_thresholds(
     curves: dict[str, dict[str, Any]] = {}
     for ratio in ratios:
         costs = [
-            expected_cost_per_applicant(y_true, y_proba, float(t), fn_cost=ratio * fp_cost, fp_cost=fp_cost)
+            expected_cost_per_applicant(
+                y_true, y_proba, float(t), fn_cost=ratio * fp_cost, fp_cost=fp_cost
+            )
             for t in thresholds
         ]
         best_idx = int(np.argmin(costs))
@@ -62,7 +64,9 @@ def sweep_thresholds(
             "best_threshold": float(thresholds[best_idx]),
             "min_expected_cost": float(costs[best_idx]),
             "cost_at_0_50": float(
-                expected_cost_per_applicant(y_true, y_proba, 0.50, fn_cost=ratio * fp_cost, fp_cost=fp_cost)
+                expected_cost_per_applicant(
+                    y_true, y_proba, 0.50, fn_cost=ratio * fp_cost, fp_cost=fp_cost
+                )
             ),
             "costs": costs,
         }
@@ -76,7 +80,14 @@ def plot_cost_curves(sweep: dict[str, Any], out_path: Path = COST_PLOT_PATH) -> 
 
     fig, ax = plt.subplots(figsize=(8, 5))
     for label, curve in sweep["curves"].items():
-        ax.plot(thresholds, curve["costs"], label=f"Cost ratio {label} (min={curve['min_expected_cost']:.3f} @ t={curve['best_threshold']:.2f})")
+        ax.plot(
+            thresholds,
+            curve["costs"],
+            label=(
+                f"Cost ratio {label} (min={curve['min_expected_cost']:.3f} "
+                f"@ t={curve['best_threshold']:.2f})"
+            ),
+        )
         ax.axvline(curve["best_threshold"], linestyle="--", alpha=0.5)
 
     ax.set_xlabel("Decision threshold P(bad)")
@@ -102,7 +113,9 @@ def main() -> None:
         ratios.append(primary_ratio)
 
     X_train_raw, _, y_train, _ = load_and_split()
-    res = evaluate_cv(_make_imbalance_factory(model_name, strategy), X_train_raw, y_train, n_splits=5)
+    res = evaluate_cv(
+        _make_imbalance_factory(model_name, strategy), X_train_raw, y_train, n_splits=5
+    )
     oof_proba = np.asarray(res["oof_proba"], dtype=float)
     y_arr = y_train.to_numpy()
 

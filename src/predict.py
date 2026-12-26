@@ -26,17 +26,23 @@ class ApplicantFeatures(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    status: int = Field(ge=1, le=4, description="Checking account status (1=no account ... 4=200+ DM)")
+    status: int = Field(
+        ge=1, le=4, description="Checking account status (1=no account ... 4=200+ DM)"
+    )
     duration: int = Field(ge=1, description="Loan duration in months")
     credit_history: int = Field(ge=0, le=4, description="Payment history (0=delay ... 4=all paid)")
     purpose: int = Field(ge=0, le=10, description="Loan purpose (0=other ... 10=business)")
     amount: int = Field(ge=0, description="Loan amount (DM)")
     savings: int = Field(ge=1, le=5, description="Savings balance (1=none ... 5=1000+ DM)")
-    employment_duration: int = Field(ge=1, le=5, description="Employment duration (1=unemployed ... 5=7+ yrs)")
+    employment_duration: int = Field(
+        ge=1, le=5, description="Employment duration (1=unemployed ... 5=7+ yrs)"
+    )
     installment_rate: int = Field(ge=1, le=4, description="Debt burden ratio (1=35%+ ... 4=<20%)")
     personal_status_sex: int = Field(ge=1, le=4, description="Sex / marital status combination")
     other_debtors: int = Field(ge=1, le=3, description="(1=none, 2=co-applicant, 3=guarantor)")
-    present_residence: int = Field(ge=1, le=4, description="Years at current address (1=<1yr ... 4=7+yrs)")
+    present_residence: int = Field(
+        ge=1, le=4, description="Years at current address (1=<1yr ... 4=7+yrs)"
+    )
     property: int = Field(ge=1, le=4, description="Property quality (1=none ... 4=real estate)")
     age: int = Field(ge=18, le=120, description="Age in years")
     other_installment_plans: int = Field(ge=1, le=3, description="(1=bank, 2=stores, 3=none)")
@@ -70,7 +76,8 @@ class CreditRiskPredictor:
     ) -> "CreditRiskPredictor":
         if not pipeline_path.exists() or not explainer_path.exists():
             raise FileNotFoundError(
-                "Model artifacts missing. Run `python -m src.calibrate_and_test` and `python -m src.explain`."
+                "Model artifacts missing. Run `python -m src.calibrate_and_test` "
+                "and `python -m src.explain`."
             )
         cfg = yaml.safe_load(config_path.read_text(encoding="utf-8"))
         pipeline = joblib.load(pipeline_path)

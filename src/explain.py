@@ -53,7 +53,9 @@ def build_explainer(pipeline: Any, X_train_raw: pd.DataFrame) -> dict[str, Any]:
 
     if hasattr(clf, "calibrated_classifiers_"):
         coefs = np.mean([cc.estimator.coef_ for cc in clf.calibrated_classifiers_], axis=0)
-        intercepts = np.mean([cc.estimator.intercept_ for cc in clf.calibrated_classifiers_], axis=0)
+        intercepts = np.mean(
+            [cc.estimator.intercept_ for cc in clf.calibrated_classifiers_], axis=0
+        )
     else:
         coefs = clf.coef_
         intercepts = clf.intercept_
@@ -103,7 +105,9 @@ def explain_local(
     }
 
 
-def compute_shap_matrix(explainer_state: dict[str, Any], X_scaled: pd.DataFrame) -> shap.Explanation:
+def compute_shap_matrix(
+    explainer_state: dict[str, Any], X_scaled: pd.DataFrame
+) -> shap.Explanation:
     """Compute a ``shap.Explanation`` matrix for global summary plots."""
     coef = explainer_state["coef"]
     bg_mean = explainer_state["background_mean"]
@@ -198,7 +202,10 @@ def main() -> None:
     print("SHAP global top-10 features (mean |SHAP| in log-odds):")
     for feat, val in list(importance.items())[:10]:
         print(f"  {feat:<28} {val:.4f}")
-    print("\nCaveats: correlated features (e.g. duration/amount) share attribution; SHAP is not causal.")
+    print(
+        "\nCaveats: correlated features (e.g. duration/amount) share attribution; "
+        "SHAP is not causal."
+    )
     print(f"Saved explainer -> {EXPLAINER_ARTIFACT}")
     print(f"Saved plots     -> {REPORTS_DIR}")
 

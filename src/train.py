@@ -159,7 +159,9 @@ def _make_imbalance_factory(
         if strategy == "smote":
             steps.append(("smote", SMOTE(random_state=RANDOM_STATE)))
         cw = "balanced" if strategy == "class_weight" else None
-        steps.append(("clf", LogisticRegression(max_iter=1000, class_weight=cw, random_state=RANDOM_STATE)))
+        steps.append(
+            ("clf", LogisticRegression(max_iter=1000, class_weight=cw, random_state=RANDOM_STATE))
+        )
         return lambda: ImbPipeline(steps=steps)
 
     if model_name == "random_forest":
@@ -227,7 +229,9 @@ def run_imbalance_comparison(
         best_strat = ""
         best_strat_pr = -1.0
         for strat in strategies:
-            res = evaluate_cv(_make_imbalance_factory(model_name, strat), X_train, y_train, n_splits=n_splits)
+            res = evaluate_cv(
+                _make_imbalance_factory(model_name, strat), X_train, y_train, n_splits=n_splits
+            )
             results[model_name][strat] = res["summary"]
             pr_mean = res["summary"]["pr_auc"]["mean"]
             pr_std = res["summary"]["pr_auc"]["std"]
@@ -244,7 +248,11 @@ def run_imbalance_comparison(
     return {
         "metric": "pr_auc",
         "results": results,
-        "overall_best": {"model": best_overall[0], "strategy": best_overall[1], "pr_auc": best_overall_score},
+        "overall_best": {
+            "model": best_overall[0],
+            "strategy": best_overall[1],
+            "pr_auc": best_overall_score,
+        },
     }
 
 
@@ -320,8 +328,7 @@ def main() -> None:
 
     print(f"5-fold Stratified CV on {len(X_train_raw)} training rows (test set untouched):")
     header = (
-        f"  {'Model':<22} {'ROC-AUC':>15} {'PR-AUC':>15} "
-        f"{'Brier':>15} {'KS':>15} {'Rec@P50':>15}"
+        f"  {'Model':<22} {'ROC-AUC':>15} {'PR-AUC':>15} {'Brier':>15} {'KS':>15} {'Rec@P50':>15}"
     )
     print(header)
     print("  " + "-" * (len(header) - 2))
@@ -338,9 +345,8 @@ def main() -> None:
             ),
         }
         s = res["summary"]
-        row = (
-            f"  {name:<22} "
-            + " ".join(f"{s[k]['mean']:.3f}±{s[k]['std']:.3f}".rjust(15) for k in CV_METRIC_KEYS)
+        row = f"  {name:<22} " + " ".join(
+            f"{s[k]['mean']:.3f}±{s[k]['std']:.3f}".rjust(15) for k in CV_METRIC_KEYS
         )
         print(row)
 

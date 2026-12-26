@@ -18,7 +18,12 @@ from sklearn.preprocessing import StandardScaler
 
 from .evaluate import compute_probability_metrics, compute_threshold_metrics
 from .features import RANDOM_STATE, build_preprocessor, load_and_split
-from .threshold import COST_PLOT_PATH, expected_cost_per_applicant, plot_cost_curves, sweep_thresholds
+from .threshold import (
+    COST_PLOT_PATH,
+    expected_cost_per_applicant,
+    plot_cost_curves,
+    sweep_thresholds,
+)
 from .train import evaluate_cv
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -73,7 +78,10 @@ def main() -> None:
         cal_results[method] = res["summary"]
         oof_by_method[method] = np.asarray(res["oof_proba"], dtype=float)
         b = res["summary"]["brier"]
-        print(f"  {method:<14} Brier={b['mean']:.4f}±{b['std']:.4f}  ROC-AUC={res['summary']['roc_auc']['mean']:.4f}")
+        print(
+            f"  {method:<14} Brier={b['mean']:.4f}±{b['std']:.4f}  "
+            f"ROC-AUC={res['summary']['roc_auc']['mean']:.4f}"
+        )
 
     uncal_brier = cal_results["uncalibrated"]["brier"]["mean"]
     uncal_std = cal_results["uncalibrated"]["brier"]["std"]
@@ -100,7 +108,9 @@ def main() -> None:
 
     # Recompute cost-based threshold on the chosen pipeline's CV OOF probabilities
     # so the threshold matches the shipped probability scale.
-    sweep = sweep_thresholds(y_train.to_numpy(), oof_by_method[chosen_cal], ratios=ratios, fp_cost=fp_cost)
+    sweep = sweep_thresholds(
+        y_train.to_numpy(), oof_by_method[chosen_cal], ratios=ratios, fp_cost=fp_cost
+    )
     plot_cost_curves(sweep, COST_PLOT_PATH)
     primary_key = f"{primary_ratio:g}:1"
     chosen_threshold = round(sweep["curves"][primary_key]["best_threshold"], 4)
@@ -131,9 +141,7 @@ def main() -> None:
         "evaluated_at": datetime.now(timezone.utc).isoformat(),
         "model": "logistic_regression",
         "imbalance_strategy": "class_weight",
-        "calibration_comparison_cv": {
-            m: cal_results[m] for m in cal_methods
-        },
+        "calibration_comparison_cv": {m: cal_results[m] for m in cal_methods},
         "chosen_calibration": chosen_cal,
         "calibration_note": cal_note,
         "chosen_threshold": chosen_threshold,
@@ -161,7 +169,9 @@ def main() -> None:
         f"  Good (0): precision={thresh_metrics['good_precision']:.4f}, "
         f"recall={thresh_metrics['good_recall']:.4f}, f1={thresh_metrics['good_f1']:.4f}"
     )
-    print(f"  Expected cost/applicant: {test_expected_cost:.4f} (vs {test_cost_at_050:.4f} @ t=0.50)")
+    print(
+        f"  Expected cost/applicant: {test_expected_cost:.4f} (vs {test_cost_at_050:.4f} @ t=0.50)"
+    )
     print(f"\nSaved final pipeline -> {FINAL_PIPELINE_PATH}")
     print(f"Saved test metrics   -> {TEST_METRICS_PATH}")
 
