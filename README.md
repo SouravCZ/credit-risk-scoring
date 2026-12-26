@@ -1,5 +1,7 @@
 # Credit Risk Scoring
 
+[![CI](https://github.com/SouravCZ/credit-risk-scoring/actions/workflows/ci.yml/badge.svg)](https://github.com/SouravCZ/credit-risk-scoring/actions/workflows/ci.yml)
+
 End-to-end machine learning project: credit-risk classification on the
 corrected **South German Credit** dataset (UCI id=573). The goal is a complete,
 production-shaped pipeline — EDA, feature engineering, baseline and tuned
