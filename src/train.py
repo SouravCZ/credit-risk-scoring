@@ -248,6 +248,56 @@ def run_imbalance_comparison(
     }
 
 
+def select_final_model(imbalance_report: dict[str, Any]) -> dict[str, Any]:
+    """Pick the final model by CV PR-AUC, preferring the simpler model if within 1 std."""
+    results = imbalance_report["results"]
+    candidates = []
+    for model_name, strat_map in results.items():
+        winner = strat_map["winner_by_pr_auc"]
+        pr = strat_map[winner]["pr_auc"]
+        roc = strat_map[winner]["roc_auc"]
+        candidates.append(
+            {
+                "model": model_name,
+                "imbalance_strategy": winner,
+                "pr_auc_mean": pr["mean"],
+                "pr_auc_std": pr["std"],
+                "roc_auc_mean": roc["mean"],
+                "roc_auc_std": roc["std"],
+            }
+        )
+
+    best = max(candidates, key=lambda c: c["pr_auc_mean"])
+    lr = next((c for c in candidates if c["model"] == "logistic_regression"), None)
+
+    if lr is not None and (best["pr_auc_mean"] - lr["pr_auc_mean"]) <= best["pr_auc_std"]:
+        selected = lr
+        reason = (
+            f"logistic_regression ({lr['imbalance_strategy']}) achieves CV PR-AUC "
+            f"{lr['pr_auc_mean']:.3f}±{lr['pr_auc_std']:.3f}, which is within 1 std "
+            f"({best['pr_auc_std']:.3f}) of the best model {best['model']} "
+            f"({best['imbalance_strategy']}, {best['pr_auc_mean']:.3f}±{best['pr_auc_std']:.3f}); "
+            "shipping the simpler model."
+        )
+    else:
+        selected = best
+        reason = (
+            f"{best['model']} ({best['imbalance_strategy']}) achieves CV PR-AUC "
+            f"{best['pr_auc_mean']:.3f}±{best['pr_auc_std']:.3f} and is more than 1 std "
+            "ahead of logistic_regression."
+        )
+
+    print(f"\nModel selection: {selected['model']} ({selected['imbalance_strategy']})")
+    print(f"  Reason: {reason}")
+    return {
+        "selected_model": selected["model"],
+        "selected_imbalance_strategy": selected["imbalance_strategy"],
+        "best_by_mean_pr_auc": best,
+        "within_one_std_rule_applied": selected["model"] != best["model"],
+        "reason": reason,
+    }
+
+
 def main() -> None:
     """Run 5-fold CV for all 4 candidate models and imbalance strategies."""
     X_train_raw, _, y_train, _ = load_and_split()
@@ -295,6 +345,7 @@ def main() -> None:
         print(row)
 
     report["imbalance_comparison"] = run_imbalance_comparison(X_train_raw, y_train, n_splits=5)
+    report["model_selection"] = select_final_model(report["imbalance_comparison"])
 
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     CV_METRICS_PATH.write_text(json.dumps(report, indent=2), encoding="utf-8")

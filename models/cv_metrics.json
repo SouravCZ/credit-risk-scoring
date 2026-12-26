@@ -493,5 +493,19 @@
       "strategy": "class_weight",
       "pr_auc": 0.6338132242029063
     }
+  },
+  "model_selection": {
+    "selected_model": "logistic_regression",
+    "selected_imbalance_strategy": "class_weight",
+    "best_by_mean_pr_auc": {
+      "model": "xgboost",
+      "imbalance_strategy": "class_weight",
+      "pr_auc_mean": 0.6338132242029063,
+      "pr_auc_std": 0.04893284985957937,
+      "roc_auc_mean": 0.7932291666666667,
+      "roc_auc_std": 0.0349228620163038
+    },
+    "within_one_std_rule_applied": true,
+    "reason": "logistic_regression (class_weight) achieves CV PR-AUC 0.618\u00b10.054, which is within 1 std (0.049) of the best model xgboost (class_weight, 0.634\u00b10.049); shipping the simpler model."
   }
 }
