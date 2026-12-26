@@ -35,10 +35,11 @@ FINAL_PIPELINE_PATH = MODELS_DIR / "final_pipeline.joblib"
 TEST_METRICS_PATH = MODELS_DIR / "test_metrics.json"
 
 
-def _make_lr_pipeline(calibration: str) -> Pipeline:
+def _make_lr_pipeline(calibration: str, imbalance_strategy: str = "none") -> Pipeline:
+    cw = "balanced" if imbalance_strategy == "class_weight" else None
     base_lr = LogisticRegression(
         max_iter=1000,
-        class_weight="balanced",
+        class_weight=cw,
         random_state=RANDOM_STATE,
     )
     if calibration == "uncalibrated":
@@ -61,6 +62,7 @@ def _make_lr_pipeline(calibration: str) -> Pipeline:
 def main() -> None:
     """Compare calibration via CV Brier, fit final pipeline, and evaluate once on test."""
     cfg = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8"))
+    imbalance_strategy = str(cfg["model"]["imbalance_strategy"])
     fp_cost = float(cfg["cost_matrix"]["fp_cost"])
     fn_cost = float(cfg["cost_matrix"]["fn_cost"])
     primary_ratio = fn_cost / fp_cost
@@ -76,7 +78,12 @@ def main() -> None:
 
     print("Calibration comparison (5-fold CV Brier score):")
     for method in cal_methods:
-        res = evaluate_cv(lambda m=method: _make_lr_pipeline(m), X_train_raw, y_train, n_splits=5)
+        res = evaluate_cv(
+            lambda m=method: _make_lr_pipeline(m, imbalance_strategy),
+            X_train_raw,
+            y_train,
+            n_splits=5,
+        )
         cal_results[method] = res["summary"]
         oof_by_method[method] = np.asarray(res["oof_proba"], dtype=float)
         b = res["summary"]["brier"]
@@ -140,13 +147,13 @@ def main() -> None:
     CONFIG_PATH.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
 
     # Fit final pipeline on full 80% training set and persist
-    final_pipeline = _make_lr_pipeline(chosen_cal)
+    final_pipeline = _make_lr_pipeline(chosen_cal, imbalance_strategy)
     final_pipeline.fit(X_train_raw, y_train)
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     joblib.dump(final_pipeline, FINAL_PIPELINE_PATH)
 
     # Also fit uncalibrated pipeline on 80% train for the naive 1/(1+cost_ratio) baseline
-    uncal_pipeline = _make_lr_pipeline("uncalibrated")
+    uncal_pipeline = _make_lr_pipeline("uncalibrated", imbalance_strategy)
     uncal_pipeline.fit(X_train_raw, y_train)
     y_test_uncal_proba = uncal_pipeline.predict_proba(X_test_raw)[:, 1]
     naive_threshold = 1.0 / (1.0 + primary_ratio)

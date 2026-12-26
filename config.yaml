@@ -1,7 +1,7 @@
 model:
   name: logistic_regression
-  imbalance_strategy: class_weight
-  calibration: sigmoid
+  imbalance_strategy: none
+  calibration: none
 cost_matrix:
   fp_cost: 1.0
   fn_cost: 5.0
@@ -12,4 +12,4 @@ cost_matrix:
   - 3.0
   - 5.0
   - 10.0
-decision_threshold: 0.185
+decision_threshold: 0.175

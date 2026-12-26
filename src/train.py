@@ -295,6 +295,22 @@ def select_final_model(imbalance_report: dict[str, Any]) -> dict[str, Any]:
             "ahead of logistic_regression."
         )
 
+    # Parsimony check on imbalance strategy: prefer "none" if within 1 CV std of winner
+    strat_map = results[selected["model"]]
+    none_pr = strat_map["none"]["pr_auc"]
+    win_pr = strat_map[selected["imbalance_strategy"]]["pr_auc"]
+    if (
+        selected["imbalance_strategy"] != "none"
+        and (win_pr["mean"] - none_pr["mean"]) <= win_pr["std"]
+    ):
+        prev_strat = selected["imbalance_strategy"]
+        selected["imbalance_strategy"] = "none"
+        reason += (
+            f" Within {selected['model']}, 'none' (PR-AUC {none_pr['mean']:.3f}±{none_pr['std']:.3f}) "
+            f"is within 1 std ({win_pr['std']:.3f}) of '{prev_strat}' "
+            f"({win_pr['mean']:.3f}±{win_pr['std']:.3f}), so 'none' (no class_weight) is used."
+        )
+
     print(f"\nModel selection: {selected['model']} ({selected['imbalance_strategy']})")
     print(f"  Reason: {reason}")
     return {
