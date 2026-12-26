@@ -34,7 +34,7 @@ def test_predict_valid_and_invalid() -> None:
     assert data["risk_class"] in {"good", "bad"}
 
     bad_payload = _sample_payload()
-    bad_payload["age"] = 10  # below ge=18
+    bad_payload["duration"] = 0  # below ge=1
     bad_resp = client.post("/predict", json=bad_payload)
     assert bad_resp.status_code == 422
 

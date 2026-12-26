@@ -1,0 +1,91 @@
+{
+  "n_test": 200,
+  "threshold": 0.18,
+  "excluded_attributes": [
+    "personal_status_sex",
+    "foreign_worker",
+    "age"
+  ],
+  "groups": {
+    "personal_status_sex": [
+      {
+        "group": "1: male divorced/separated",
+        "n": 8,
+        "actual_bad_rate": 0.375,
+        "approval_rate": 0.5,
+        "rejection_rate": 0.5
+      },
+      {
+        "group": "2: female non-single or male single",
+        "n": 64,
+        "actual_bad_rate": 0.296875,
+        "approval_rate": 0.390625,
+        "rejection_rate": 0.609375
+      },
+      {
+        "group": "3: male married/widowed",
+        "n": 113,
+        "actual_bad_rate": 0.2831858407079646,
+        "approval_rate": 0.46017699115044247,
+        "rejection_rate": 0.5398230088495575
+      },
+      {
+        "group": "4: female single",
+        "n": 15,
+        "actual_bad_rate": 0.4,
+        "approval_rate": 0.26666666666666666,
+        "rejection_rate": 0.7333333333333333
+      }
+    ],
+    "foreign_worker": [
+      {
+        "group": "1: yes (foreign worker)",
+        "n": 6,
+        "actual_bad_rate": 0.16666666666666666,
+        "approval_rate": 0.6666666666666666,
+        "rejection_rate": 0.3333333333333333
+      },
+      {
+        "group": "2: no",
+        "n": 194,
+        "actual_bad_rate": 0.30412371134020616,
+        "approval_rate": 0.4175257731958763,
+        "rejection_rate": 0.5824742268041238
+      }
+    ],
+    "age_group": [
+      {
+        "group": "<25",
+        "n": 35,
+        "actual_bad_rate": 0.4857142857142857,
+        "approval_rate": 0.3142857142857143,
+        "rejection_rate": 0.6857142857142857
+      },
+      {
+        "group": "25-39",
+        "n": 111,
+        "actual_bad_rate": 0.2702702702702703,
+        "approval_rate": 0.42342342342342343,
+        "rejection_rate": 0.5765765765765766
+      },
+      {
+        "group": "40-59",
+        "n": 42,
+        "actual_bad_rate": 0.2619047619047619,
+        "approval_rate": 0.47619047619047616,
+        "rejection_rate": 0.5238095238095238
+      },
+      {
+        "group": "60+",
+        "n": 12,
+        "actual_bad_rate": 0.16666666666666666,
+        "approval_rate": 0.5833333333333334,
+        "rejection_rate": 0.4166666666666667
+      }
+    ]
+  },
+  "limitations": [
+    "Small group sizes in the n=200 test split (e.g. single-digit counts for some subgroups).",
+    "Removing protected attributes does not eliminate disparity due to proxy variables (e.g. employment_duration, present_residence, housing, job)."
+  ]
+}

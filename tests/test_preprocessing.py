@@ -43,15 +43,15 @@ def test_preprocessor_no_leakage_from_test_fold() -> None:
     pre = build_preprocessor()
     pre.fit(X_train)
 
-    # Verify age scaler learned statistics strictly from X_train, not full dataset
-    age_scaler = pre.named_transformers_["age_numeric"].named_steps["scaler"]
-    assert np.isclose(age_scaler.mean_[0], X_train["age"].mean())
-    full_age_mean = pd.concat([X_train, X_test])["age"].mean()
-    assert not np.isclose(age_scaler.mean_[0], full_age_mean)
+    # Verify duration scaler learned statistics strictly from X_train, not full dataset
+    log_scaler = pre.named_transformers_["log_numeric"].named_steps["scaler"]
+    assert np.isclose(log_scaler.mean_[0], np.log1p(X_train["duration"]).mean())
+    full_dur_mean = np.log1p(pd.concat([X_train, X_test])["duration"]).mean()
+    assert not np.isclose(log_scaler.mean_[0], full_dur_mean)
 
     # Unseen category and extreme test value must transform cleanly without refitting
     X_perturbed = X_test.copy()
     X_perturbed.iloc[0, X_perturbed.columns.get_loc("purpose")] = 99
-    X_perturbed.iloc[0, X_perturbed.columns.get_loc("age")] = np.nan
+    X_perturbed.iloc[0, X_perturbed.columns.get_loc("duration")] = np.nan
     out = pre.transform(X_perturbed)
     assert not out.isna().any().any()

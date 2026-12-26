@@ -38,20 +38,17 @@ class ApplicantFeatures(BaseModel):
         ge=1, le=5, description="Employment duration (1=unemployed ... 5=7+ yrs)"
     )
     installment_rate: int = Field(ge=1, le=4, description="Debt burden ratio (1=35%+ ... 4=<20%)")
-    personal_status_sex: int = Field(ge=1, le=4, description="Sex / marital status combination")
     other_debtors: int = Field(ge=1, le=3, description="(1=none, 2=co-applicant, 3=guarantor)")
     present_residence: int = Field(
         ge=1, le=4, description="Years at current address (1=<1yr ... 4=7+yrs)"
     )
     property: int = Field(ge=1, le=4, description="Property quality (1=none ... 4=real estate)")
-    age: int = Field(ge=18, le=120, description="Age in years")
     other_installment_plans: int = Field(ge=1, le=3, description="(1=bank, 2=stores, 3=none)")
     housing: int = Field(ge=1, le=3, description="(1=for free, 2=rent, 3=own)")
     number_credits: int = Field(ge=1, le=4, description="Existing credits at bank (1=one ... 4=6+)")
     job: int = Field(ge=1, le=4, description="Skill level (1=unskilled ... 4=manager)")
     people_liable: int = Field(ge=1, le=2, description="People liable (1=3+, 2=0-2)")
     telephone: int = Field(ge=1, le=2, description="(1=no telephone, 2=registered)")
-    foreign_worker: int = Field(ge=1, le=2, description="(1=yes, 2=no)")
 
 
 class CreditRiskPredictor:

@@ -45,18 +45,25 @@ ORDINAL_COLUMNS: list[str] = [
     "people_liable",
 ]
 
+# Protected / sensitive attributes excluded from model inputs:
+# - personal_status_sex (sex / marital status)
+# - foreign_worker (nationality / immigration status)
+# - age (protected class under fair-lending rules; correlated with employment_duration)
+EXCLUDED_PROTECTED_COLUMNS: list[str] = [
+    "personal_status_sex",
+    "foreign_worker",
+    "age",
+]
+
 NOMINAL_COLUMNS: list[str] = [
     "purpose",
     "housing",
-    "personal_status_sex",
     "other_debtors",
     "telephone",
-    "foreign_worker",
 ]
 
 LOG_TRANSFORM_COLUMNS: list[str] = ["duration", "amount"]
-AGE_COLUMNS: list[str] = ["age"]
-NUMERIC_COLUMNS: list[str] = LOG_TRANSFORM_COLUMNS + AGE_COLUMNS
+NUMERIC_COLUMNS: list[str] = LOG_TRANSFORM_COLUMNS
 RAW_FEATURE_COLUMNS: list[str] = ORDINAL_COLUMNS + NUMERIC_COLUMNS + NOMINAL_COLUMNS
 
 
@@ -80,13 +87,6 @@ def build_preprocessor(rare_threshold: float = RARE_THRESHOLD) -> ColumnTransfor
         ]
     )
 
-    age_pipe = Pipeline(
-        steps=[
-            ("imputer", SimpleImputer(strategy="median")),
-            ("scaler", StandardScaler()),
-        ]
-    )
-
     nominal_pipe = Pipeline(
         steps=[
             ("imputer", SimpleImputer(strategy="most_frequent")),
@@ -106,7 +106,6 @@ def build_preprocessor(rare_threshold: float = RARE_THRESHOLD) -> ColumnTransfor
         transformers=[
             ("ordinal", ordinal_pipe, ORDINAL_COLUMNS),
             ("log_numeric", log_numeric_pipe, LOG_TRANSFORM_COLUMNS),
-            ("age_numeric", age_pipe, AGE_COLUMNS),
             ("nominal", nominal_pipe, NOMINAL_COLUMNS),
         ],
         remainder="drop",
