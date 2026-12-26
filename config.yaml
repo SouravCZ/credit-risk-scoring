@@ -5,9 +5,13 @@ model:
 cost_matrix:
   fp_cost: 1.0
   fn_cost: 5.0
-  source: "Documented in UCI Statlog German Credit (Hofmann, 1994, UCI id=144), which\
-    \ South German Credit (Gr\xF6mping, 2019, UCI id=573) corrects. Not present in\
-    \ local data/raw/uci_522/ files; configured here explicitly.\n"
+  source: >
+    Inherited from the original Statlog German Credit documentation
+    (not documented in the South German Credit UCI id=573 files):
+    Hofmann, H. (1994). Statlog (German Credit Data). UCI Machine Learning
+    Repository (id=144), https://doi.org/10.24432/C5NC77 — specifies FN cost=5
+    (approving a bad borrower) and FP cost=1 (rejecting a good borrower).
+    Also evaluated at sensitivity ratios 3:1 and 10:1.
   sensitivity_ratios:
   - 3.0
   - 5.0
