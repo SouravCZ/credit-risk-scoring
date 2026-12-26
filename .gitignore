@@ -3,6 +3,10 @@ __pycache__/
 *.log
 server_pid.txt
 .ipynb_checkpoints/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 .venv/
 venv/
 env/
