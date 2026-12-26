@@ -1,14 +1,7 @@
-"""Baseline model training (Stage 3).
+"""Stratified 5-fold cross-validation comparison on the 80% training split.
 
-Trains a **plain** logistic regression with sklearn defaults (solver lbfgs,
-L2 penalty, C=1.0, no class weighting, no resampling). With a 30% positive
-class the imbalance is mild, so the baseline deliberately does not reach for
-SMOTE / class_weight: if those prove necessary, the Stage 4 comparison will
-show it.
-
-Inputs are the engineered matrices written by ``src.features.run_pipeline()``
-into ``data/processed/`` (X_train, X_test, y_train, y_test). The fitted model
-and its evaluation metrics are saved to ``models/``.
+The 20% held-out test set is never touched here. All preprocessing (imputation,
+encoding, scaling) is fit strictly inside each CV training fold.
 """
 
 from __future__ import annotations
@@ -16,78 +9,187 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any, Callable
 
-import joblib
+import numpy as np
 import pandas as pd
+from sklearn.dummy import DummyClassifier
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import GridSearchCV, StratifiedKFold
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from xgboost import XGBClassifier
 
-from .evaluate import evaluate_classifier
+from .evaluate import CV_METRIC_KEYS, compute_probability_metrics
+from .features import RANDOM_STATE, build_preprocessor, load_and_split
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
-PROCESSED_DIR = ROOT_DIR / "data" / "processed"
 MODELS_DIR = ROOT_DIR / "models"
+CV_METRICS_PATH = MODELS_DIR / "cv_metrics.json"
 
-MODEL_ARTIFACT = MODELS_DIR / "logistic_baseline.joblib"
-METRICS_ARTIFACT = MODELS_DIR / "logistic_baseline_metrics.json"
+XGB_BASE_PARAMS: dict[str, Any] = {
+    "objective": "binary:logistic",
+    "eval_metric": "logloss",
+    "tree_method": "hist",
+    "subsample": 0.8,
+    "colsample_bytree": 0.8,
+    "random_state": RANDOM_STATE,
+    "n_jobs": 1,
+}
 
-RANDOM_STATE = 42
-
-
-def load_features(
-    base_dir: Path | str = PROCESSED_DIR,
-) -> tuple[pd.DataFrame, pd.Series, pd.DataFrame, pd.Series]:
-    """Load the engineered matrices; fail loudly if Stage 2 hasn't run."""
-    base_dir = Path(base_dir)
-    required = ["X_train.csv", "X_test.csv", "y_train.csv", "y_test.csv"]
-    missing = [f for f in required if not (base_dir / f).exists()]
-    if missing:
-        raise FileNotFoundError(
-            f"Missing processed files: {missing}. Run `python -m src.features` first."
-        )
-
-    X_train = pd.read_csv(base_dir / "X_train.csv")
-    X_test = pd.read_csv(base_dir / "X_test.csv")
-    y_train = pd.read_csv(base_dir / "y_train.csv").squeeze("columns")
-    y_test = pd.read_csv(base_dir / "y_test.csv").squeeze("columns")
-    return X_train, y_train, X_test, y_test
+XGB_PARAM_GRID: dict[str, list[Any]] = {
+    "clf__learning_rate": [0.05, 0.1],
+    "clf__max_depth": [3, 5],
+    "clf__n_estimators": [150, 300],
+}
 
 
-def train_baseline(X_train: pd.DataFrame, y_train: pd.Series) -> LogisticRegression:
-    """Fit the plain logistic regression baseline."""
-    return LogisticRegression(max_iter=1000, random_state=RANDOM_STATE).fit(
-        X_train, y_train
+def _make_majority_pipeline() -> Pipeline:
+    return Pipeline(
+        steps=[
+            ("preprocess", build_preprocessor()),
+            ("clf", DummyClassifier(strategy="most_frequent")),
+        ]
     )
+
+
+def _make_logistic_pipeline() -> Pipeline:
+    return Pipeline(
+        steps=[
+            ("preprocess", build_preprocessor()),
+            ("scaler", StandardScaler()),
+            ("clf", LogisticRegression(max_iter=1000, random_state=RANDOM_STATE)),
+        ]
+    )
+
+
+def _make_rf_pipeline() -> Pipeline:
+    return Pipeline(
+        steps=[
+            ("preprocess", build_preprocessor()),
+            (
+                "clf",
+                RandomForestClassifier(
+                    n_estimators=300,
+                    max_depth=8,
+                    random_state=RANDOM_STATE,
+                    n_jobs=1,
+                ),
+            ),
+        ]
+    )
+
+
+def _make_xgb_tuned_pipeline() -> GridSearchCV:
+    inner_cv = StratifiedKFold(n_splits=3, shuffle=True, random_state=RANDOM_STATE)
+    pipe = Pipeline(
+        steps=[
+            ("preprocess", build_preprocessor()),
+            ("clf", XGBClassifier(**XGB_BASE_PARAMS)),
+        ]
+    )
+    return GridSearchCV(
+        estimator=pipe,
+        param_grid=XGB_PARAM_GRID,
+        scoring="roc_auc",
+        cv=inner_cv,
+        n_jobs=1,
+    )
+
+
+def evaluate_cv(
+    estimator_factory: Callable[[], Any],
+    X_train: pd.DataFrame,
+    y_train: pd.Series,
+    n_splits: int = 5,
+) -> dict[str, Any]:
+    """Run stratified k-fold CV and return per-fold and mean/std summaries."""
+    cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=RANDOM_STATE)
+    fold_metrics: list[dict[str, float]] = []
+    oof_proba = np.zeros(len(X_train), dtype=float)
+    best_params_per_fold: list[dict[str, Any]] = []
+
+    for train_idx, val_idx in cv.split(X_train, y_train):
+        X_tr, y_tr = X_train.iloc[train_idx], y_train.iloc[train_idx]
+        X_va, y_va = X_train.iloc[val_idx], y_train.iloc[val_idx]
+
+        est = estimator_factory()
+        est.fit(X_tr, y_tr)
+        if hasattr(est, "best_params_"):
+            best_params_per_fold.append(est.best_params_)
+        proba = est.predict_proba(X_va)[:, 1]
+        oof_proba[val_idx] = proba
+        fold_metrics.append(compute_probability_metrics(y_va, proba))
+
+    summary: dict[str, dict[str, float]] = {}
+    for key in CV_METRIC_KEYS:
+        vals = np.array([m[key] for m in fold_metrics], dtype=float)
+        summary[key] = {
+            "mean": float(np.mean(vals)),
+            "std": float(np.std(vals, ddof=1)),
+        }
+
+    result: dict[str, Any] = {
+        "summary": summary,
+        "folds": fold_metrics,
+        "oof_proba": oof_proba.tolist(),
+    }
+    if best_params_per_fold:
+        result["inner_best_params_per_fold"] = best_params_per_fold
+    return result
 
 
 def main() -> None:
-    """Train, evaluate (train + held-out test) and persist the baseline."""
-    X_train, y_train, X_test, y_test = load_features()
+    """Run 5-fold CV for all 4 candidate models and save models/cv_metrics.json."""
+    X_train_raw, _, y_train, _ = load_and_split()
 
-    model = train_baseline(X_train, y_train)
-    print(f"Trained LogisticRegression baseline ({model.get_params()['C']=}, "
-          f"penalty={model.get_params()['penalty']}, no class_weight)")
-    print(f"  Train: {X_train.shape[0]} rows, Test: {X_test.shape[0]} rows, "
-          f"Features: {X_train.shape[1]}")
+    candidates: dict[str, Callable[[], Any]] = {
+        "majority_class": _make_majority_pipeline,
+        "logistic_regression": _make_logistic_pipeline,
+        "xgboost": _make_xgb_tuned_pipeline,
+        "random_forest": _make_rf_pipeline,
+    }
 
-    result_train = evaluate_classifier(model, X_train, y_train, name="train")
-    result_test = evaluate_classifier(model, X_test, y_test, name="test")
+    report: dict[str, Any] = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "n_train": int(len(X_train_raw)),
+        "positive_rate_train": float(y_train.mean()),
+        "n_splits": 5,
+        "random_state": RANDOM_STATE,
+        "models": {},
+    }
+
+    print(f"5-fold Stratified CV on {len(X_train_raw)} training rows (test set untouched):")
+    header = (
+        f"  {'Model':<22} {'ROC-AUC':>15} {'PR-AUC':>15} "
+        f"{'Brier':>15} {'KS':>15} {'Rec@P50':>15}"
+    )
+    print(header)
+    print("  " + "-" * (len(header) - 2))
+
+    for name, factory in candidates.items():
+        res = evaluate_cv(factory, X_train_raw, y_train, n_splits=5)
+        # Store summary and fold metrics (omit raw OOF array from JSON for cleanliness)
+        report["models"][name] = {
+            "summary": res["summary"],
+            "folds": res["folds"],
+            **(
+                {"inner_best_params_per_fold": res["inner_best_params_per_fold"]}
+                if "inner_best_params_per_fold" in res
+                else {}
+            ),
+        }
+        s = res["summary"]
+        row = (
+            f"  {name:<22} "
+            + " ".join(f"{s[k]['mean']:.3f}±{s[k]['std']:.3f}".rjust(15) for k in CV_METRIC_KEYS)
+        )
+        print(row)
 
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    joblib.dump(model, MODEL_ARTIFACT)
-    print(f"\nSaved model -> {MODEL_ARTIFACT.name}")
-
-    report = {
-        "model": "logistic_regression",
-        "hyperparameters": {k: v for k, v in model.get_params().items()},
-        "feature_count": X_train.shape[1],
-        "trained_at": datetime.now(timezone.utc).isoformat(),
-        "train": result_train.to_dict(),
-        "test": result_test.to_dict(),
-    }
-    METRICS_ARTIFACT.write_text(
-        json.dumps(report, indent=2), encoding="utf-8"
-    )
-    print(f"Saved metrics -> {METRICS_ARTIFACT.name}")
+    CV_METRICS_PATH.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(f"\nSaved CV metrics -> {CV_METRICS_PATH}")
 
 
 if __name__ == "__main__":
