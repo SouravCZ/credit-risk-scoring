@@ -28,3 +28,23 @@ jobs:
 
       - name: Run pytest
         run: pytest -v
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t credit-risk-api:ci .
+
+      - name: Run container and verify /health
+        run: |
+          docker run -d --name credit-risk-test -p 8000:8000 credit-risk-api:ci
+          trap "docker logs credit-risk-test; docker rm -f credit-risk-test" EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
