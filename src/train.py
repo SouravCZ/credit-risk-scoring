@@ -306,7 +306,8 @@ def select_final_model(imbalance_report: dict[str, Any]) -> dict[str, Any]:
         prev_strat = selected["imbalance_strategy"]
         selected["imbalance_strategy"] = "none"
         reason += (
-            f" Within {selected['model']}, 'none' (PR-AUC {none_pr['mean']:.3f}±{none_pr['std']:.3f}) "
+            f" Within {selected['model']}, 'none' "
+            f"(PR-AUC {none_pr['mean']:.3f}±{none_pr['std']:.3f}) "
             f"is within 1 std ({win_pr['std']:.3f}) of '{prev_strat}' "
             f"({win_pr['mean']:.3f}±{win_pr['std']:.3f}), so 'none' (no class_weight) is used."
         )

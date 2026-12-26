@@ -103,3 +103,76 @@ def compute_threshold_metrics(
         "good_recall": float(recall_score(y_arr, y_pred, pos_label=0, zero_division=0)),
         "good_f1": float(f1_score(y_arr, y_pred, pos_label=0, zero_division=0)),
     }
+
+
+def bootstrap_test_metrics(
+    y_true: np.ndarray | pd.Series,
+    y_proba: np.ndarray,
+    threshold: float,
+    fn_cost: float,
+    fp_cost: float = 1.0,
+    n_resamples: int = 1000,
+    random_state: int = 42,
+) -> dict[str, dict[str, float]]:
+    """Compute bootstrap 95% CIs (percentile) for held-out test metrics."""
+    y_arr = np.asarray(y_true)
+    p_arr = np.asarray(y_proba, dtype=float)
+    n = len(y_arr)
+    rng = np.random.default_rng(random_state)
+
+    keys = [
+        "roc_auc",
+        "pr_auc",
+        "brier",
+        "ks",
+        "recall_at_p50",
+        "expected_cost",
+        "bad_precision",
+        "bad_recall",
+        "good_recall",
+        "good_rejected_share",
+    ]
+    samples: dict[str, list[float]] = {k: [] for k in keys}
+
+    for _ in range(n_resamples):
+        idx = rng.integers(0, n, size=n)
+        yt = y_arr[idx]
+        yp = p_arr[idx]
+        if len(np.unique(yt)) < 2:
+            continue
+        pm = compute_probability_metrics(yt, yp)
+        tm = compute_threshold_metrics(yt, yp, threshold=threshold)
+        cm = tm["confusion_matrix"]
+        cost = float((fn_cost * cm["fn"] + fp_cost * cm["fp"]) / n)
+        good_rej = float(cm["fp"] / (cm["tn"] + cm["fp"])) if (cm["tn"] + cm["fp"]) else 0.0
+
+        for k in ["roc_auc", "pr_auc", "brier", "ks", "recall_at_p50"]:
+            samples[k].append(pm[k])
+        samples["expected_cost"].append(cost)
+        samples["bad_precision"].append(tm["bad_precision"])
+        samples["bad_recall"].append(tm["bad_recall"])
+        samples["good_recall"].append(tm["good_recall"])
+        samples["good_rejected_share"].append(good_rej)
+
+    # Point estimates on full test set
+    pm_full = compute_probability_metrics(y_arr, p_arr)
+    tm_full = compute_threshold_metrics(y_arr, p_arr, threshold=threshold)
+    cm_full = tm_full["confusion_matrix"]
+    points = {
+        **pm_full,
+        "expected_cost": float((fn_cost * cm_full["fn"] + fp_cost * cm_full["fp"]) / n),
+        "bad_precision": tm_full["bad_precision"],
+        "bad_recall": tm_full["bad_recall"],
+        "good_recall": tm_full["good_recall"],
+        "good_rejected_share": float(cm_full["fp"] / (cm_full["tn"] + cm_full["fp"])),
+    }
+
+    out: dict[str, dict[str, float]] = {}
+    for k in keys:
+        arr = np.asarray(samples[k], dtype=float)
+        out[k] = {
+            "point": float(points[k]),
+            "ci_95_low": float(np.percentile(arr, 2.5)),
+            "ci_95_high": float(np.percentile(arr, 97.5)),
+        }
+    return out

@@ -16,7 +16,11 @@ from sklearn.model_selection import StratifiedKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from .evaluate import compute_probability_metrics, compute_threshold_metrics
+from .evaluate import (
+    bootstrap_test_metrics,
+    compute_probability_metrics,
+    compute_threshold_metrics,
+)
 from .features import RANDOM_STATE, build_preprocessor, load_and_split
 from .threshold import (
     COST_PLOT_PATH,
@@ -175,6 +179,15 @@ def main() -> None:
     test_trivial = trivial_policy_costs(y_test_arr, fn_cost=fn_cost, fp_cost=fp_cost)
     cm = thresh_metrics["confusion_matrix"]
     good_rejected_share = float(cm["fp"] / (cm["tn"] + cm["fp"]))
+    test_cis = bootstrap_test_metrics(
+        y_test_arr,
+        y_test_proba,
+        threshold=chosen_threshold,
+        fn_cost=fn_cost,
+        fp_cost=fp_cost,
+        n_resamples=1000,
+        random_state=RANDOM_STATE,
+    )
 
     test_report = {
         "evaluated_at": datetime.now(timezone.utc).isoformat(),
@@ -189,6 +202,16 @@ def main() -> None:
         "positive_rate_test": float(y_test_arr.mean()),
         "probability_metrics": prob_metrics,
         "threshold_metrics": thresh_metrics,
+        "test_bootstrap_95_ci": test_cis,
+        "cv_vs_test": {
+            k: {
+                "cv_mean": cal_results[chosen_cal][k]["mean"],
+                "cv_std": cal_results[chosen_cal][k]["std"],
+                "test_point": test_cis[k]["point"],
+                "test_ci_95": [test_cis[k]["ci_95_low"], test_cis[k]["ci_95_high"]],
+            }
+            for k in ["roc_auc", "pr_auc", "brier", "ks", "recall_at_p50"]
+        },
         "good_rejected_share": good_rejected_share,
         "expected_cost_at_chosen_threshold": test_expected_cost,
         "expected_cost_at_0_50": test_cost_at_050,
