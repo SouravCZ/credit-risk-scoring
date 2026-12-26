@@ -1,5 +1,5 @@
 {
-  "evaluated_at": "2026-12-26T04:41:31.032838+00:00",
+  "evaluated_at": "2026-12-26T05:28:07.002552+00:00",
   "model": "logistic_regression",
   "imbalance_strategy": "class_weight",
   "calibration_comparison_cv": {
@@ -103,6 +103,15 @@
     "good_recall": 0.4142857142857143,
     "good_f1": 0.5631067961165048
   },
+  "good_rejected_share": 0.5857142857142857,
   "expected_cost_at_chosen_threshold": 0.61,
-  "expected_cost_at_0_50": 0.97
+  "expected_cost_at_0_50": 0.97,
+  "cost_baselines": {
+    "approve_all": 1.5,
+    "reject_all": 0.7,
+    "best_trivial": 0.7,
+    "naive_uncalibrated_threshold": 0.16666666666666666,
+    "naive_uncalibrated_cost": 0.535,
+    "improvement_over_best_trivial": 0.08999999999999997
+  }
 }

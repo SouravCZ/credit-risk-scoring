@@ -38,62 +38,117 @@ def expected_cost_per_applicant(
     return float((fn_cost * fn + fp_cost * fp) / len(y_true))
 
 
+def trivial_policy_costs(
+    y_true: np.ndarray,
+    fn_cost: float,
+    fp_cost: float = 1.0,
+) -> dict[str, float]:
+    """Expected cost per applicant for approve-all and reject-all policies."""
+    pos_rate = float(np.mean(y_true))
+    approve_all = float(fn_cost * pos_rate)
+    reject_all = float(fp_cost * (1.0 - pos_rate))
+    return {
+        "approve_all": approve_all,
+        "reject_all": reject_all,
+        "best_trivial": min(approve_all, reject_all),
+    }
+
+
 def sweep_thresholds(
     y_true: np.ndarray,
     y_proba: np.ndarray,
     ratios: list[float],
     fp_cost: float = 1.0,
     thresholds: np.ndarray | None = None,
+    uncalibrated_proba: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Sweep thresholds and compute expected cost curves for each FN:FP ratio."""
     if thresholds is None:
         thresholds = np.linspace(0.05, 0.95, 181)
 
+    uncal = y_proba if uncalibrated_proba is None else uncalibrated_proba
     curves: dict[str, dict[str, Any]] = {}
     for ratio in ratios:
+        fn_cost = ratio * fp_cost
         costs = [
-            expected_cost_per_applicant(
-                y_true, y_proba, float(t), fn_cost=ratio * fp_cost, fp_cost=fp_cost
-            )
+            expected_cost_per_applicant(y_true, y_proba, float(t), fn_cost=fn_cost, fp_cost=fp_cost)
             for t in thresholds
         ]
         best_idx = int(np.argmin(costs))
+        naive_t = 1.0 / (1.0 + ratio)
+        trivial = trivial_policy_costs(y_true, fn_cost=fn_cost, fp_cost=fp_cost)
         curves[f"{ratio:g}:1"] = {
-            "fn_cost": float(ratio * fp_cost),
+            "fn_cost": float(fn_cost),
             "fp_cost": float(fp_cost),
             "best_threshold": float(thresholds[best_idx]),
             "min_expected_cost": float(costs[best_idx]),
             "cost_at_0_50": float(
+                expected_cost_per_applicant(y_true, y_proba, 0.50, fn_cost=fn_cost, fp_cost=fp_cost)
+            ),
+            "naive_threshold": float(naive_t),
+            "naive_uncalibrated_cost": float(
                 expected_cost_per_applicant(
-                    y_true, y_proba, 0.50, fn_cost=ratio * fp_cost, fp_cost=fp_cost
+                    y_true, uncal, naive_t, fn_cost=fn_cost, fp_cost=fp_cost
                 )
             ),
+            "approve_all_cost": trivial["approve_all"],
+            "reject_all_cost": trivial["reject_all"],
+            "best_trivial_cost": trivial["best_trivial"],
             "costs": costs,
         }
     return {"thresholds": thresholds.tolist(), "curves": curves}
 
 
-def plot_cost_curves(sweep: dict[str, Any], out_path: Path = COST_PLOT_PATH) -> None:
-    """Save expected cost vs threshold plot for all evaluated cost ratios."""
+def plot_cost_curves(
+    sweep: dict[str, Any],
+    out_path: Path = COST_PLOT_PATH,
+    primary_ratio: str = "5:1",
+) -> None:
+    """Save expected cost vs threshold plot with trivial and naive baselines."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
     thresholds = sweep["thresholds"]
 
-    fig, ax = plt.subplots(figsize=(8, 5))
+    fig, ax = plt.subplots(figsize=(9, 5.5))
     for label, curve in sweep["curves"].items():
         ax.plot(
             thresholds,
             curve["costs"],
             label=(
-                f"Cost ratio {label} (min={curve['min_expected_cost']:.3f} "
+                f"Model {label} (min={curve['min_expected_cost']:.3f} "
                 f"@ t={curve['best_threshold']:.2f})"
             ),
         )
-        ax.axvline(curve["best_threshold"], linestyle="--", alpha=0.5)
+        ax.axvline(curve["best_threshold"], linestyle="--", alpha=0.35)
+
+    if primary_ratio in sweep["curves"]:
+        p = sweep["curves"][primary_ratio]
+        ax.axhline(
+            p["reject_all_cost"],
+            color="tab:red",
+            linestyle=":",
+            label=f"Reject-all ({primary_ratio}) = {p['reject_all_cost']:.3f}",
+        )
+        ax.axhline(
+            p["approve_all_cost"],
+            color="tab:purple",
+            linestyle=":",
+            label=f"Approve-all ({primary_ratio}) = {p['approve_all_cost']:.3f}",
+        )
+        ax.scatter(
+            [p["naive_threshold"]],
+            [p["naive_uncalibrated_cost"]],
+            color="black",
+            zorder=5,
+            label=(
+                f"Naive uncal 1/(1+r)={p['naive_threshold']:.3f} "
+                f"({p['naive_uncalibrated_cost']:.3f})"
+            ),
+        )
 
     ax.set_xlabel("Decision threshold P(bad)")
     ax.set_ylabel("Expected cost per applicant (CV OOF)")
     ax.set_title("Expected Misclassification Cost vs. Decision Threshold (5-fold CV OOF)")
-    ax.legend()
+    ax.legend(fontsize=8)
     ax.grid(True, alpha=0.3)
     plt.tight_layout()
     plt.savefig(out_path, dpi=150)

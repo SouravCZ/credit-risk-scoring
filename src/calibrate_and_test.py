@@ -20,9 +20,11 @@ from .evaluate import compute_probability_metrics, compute_threshold_metrics
 from .features import RANDOM_STATE, build_preprocessor, load_and_split
 from .threshold import (
     COST_PLOT_PATH,
+    THRESHOLD_METRICS_PATH,
     expected_cost_per_applicant,
     plot_cost_curves,
     sweep_thresholds,
+    trivial_policy_costs,
 )
 from .train import evaluate_cv
 
@@ -109,11 +111,29 @@ def main() -> None:
     # Recompute cost-based threshold on the chosen pipeline's CV OOF probabilities
     # so the threshold matches the shipped probability scale.
     sweep = sweep_thresholds(
-        y_train.to_numpy(), oof_by_method[chosen_cal], ratios=ratios, fp_cost=fp_cost
+        y_train.to_numpy(),
+        oof_by_method[chosen_cal],
+        ratios=ratios,
+        fp_cost=fp_cost,
+        uncalibrated_proba=oof_by_method["uncalibrated"],
     )
-    plot_cost_curves(sweep, COST_PLOT_PATH)
     primary_key = f"{primary_ratio:g}:1"
+    plot_cost_curves(sweep, COST_PLOT_PATH, primary_ratio=primary_key)
     chosen_threshold = round(sweep["curves"][primary_key]["best_threshold"], 4)
+
+    threshold_out = {
+        "model": cfg["model"]["name"],
+        "imbalance_strategy": cfg["model"]["imbalance_strategy"],
+        "calibration": "none" if chosen_cal == "uncalibrated" else chosen_cal,
+        "primary_cost_ratio": primary_key,
+        "chosen_threshold": chosen_threshold,
+        "ratios": {
+            label: {k: v for k, v in curve.items() if k != "costs"}
+            for label, curve in sweep["curves"].items()
+        },
+        "plot_path": str(COST_PLOT_PATH.relative_to(ROOT_DIR)).replace("\\", "/"),
+    }
+    THRESHOLD_METRICS_PATH.write_text(json.dumps(threshold_out, indent=2), encoding="utf-8")
 
     cfg["model"]["calibration"] = "none" if chosen_cal == "uncalibrated" else chosen_cal
     cfg["decision_threshold"] = chosen_threshold
@@ -124,6 +144,12 @@ def main() -> None:
     final_pipeline.fit(X_train_raw, y_train)
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     joblib.dump(final_pipeline, FINAL_PIPELINE_PATH)
+
+    # Also fit uncalibrated pipeline on 80% train for the naive 1/(1+cost_ratio) baseline
+    uncal_pipeline = _make_lr_pipeline("uncalibrated")
+    uncal_pipeline.fit(X_train_raw, y_train)
+    y_test_uncal_proba = uncal_pipeline.predict_proba(X_test_raw)[:, 1]
+    naive_threshold = 1.0 / (1.0 + primary_ratio)
 
     # ONE-TIME evaluation on held-out 20% test set
     y_test_proba = final_pipeline.predict_proba(X_test_raw)[:, 1]
@@ -136,11 +162,17 @@ def main() -> None:
     test_cost_at_050 = expected_cost_per_applicant(
         y_test_arr, y_test_proba, threshold=0.50, fn_cost=fn_cost, fp_cost=fp_cost
     )
+    test_naive_cost = expected_cost_per_applicant(
+        y_test_arr, y_test_uncal_proba, threshold=naive_threshold, fn_cost=fn_cost, fp_cost=fp_cost
+    )
+    test_trivial = trivial_policy_costs(y_test_arr, fn_cost=fn_cost, fp_cost=fp_cost)
+    cm = thresh_metrics["confusion_matrix"]
+    good_rejected_share = float(cm["fp"] / (cm["tn"] + cm["fp"]))
 
     test_report = {
         "evaluated_at": datetime.now(timezone.utc).isoformat(),
-        "model": "logistic_regression",
-        "imbalance_strategy": "class_weight",
+        "model": cfg["model"]["name"],
+        "imbalance_strategy": cfg["model"]["imbalance_strategy"],
         "calibration_comparison_cv": {m: cal_results[m] for m in cal_methods},
         "chosen_calibration": chosen_cal,
         "calibration_note": cal_note,
@@ -150,8 +182,19 @@ def main() -> None:
         "positive_rate_test": float(y_test_arr.mean()),
         "probability_metrics": prob_metrics,
         "threshold_metrics": thresh_metrics,
+        "good_rejected_share": good_rejected_share,
         "expected_cost_at_chosen_threshold": test_expected_cost,
         "expected_cost_at_0_50": test_cost_at_050,
+        "cost_baselines": {
+            "approve_all": test_trivial["approve_all"],
+            "reject_all": test_trivial["reject_all"],
+            "best_trivial": test_trivial["best_trivial"],
+            "naive_uncalibrated_threshold": float(naive_threshold),
+            "naive_uncalibrated_cost": test_naive_cost,
+            "improvement_over_best_trivial": float(
+                test_trivial["best_trivial"] - test_expected_cost
+            ),
+        },
     }
     TEST_METRICS_PATH.write_text(json.dumps(test_report, indent=2), encoding="utf-8")
 
